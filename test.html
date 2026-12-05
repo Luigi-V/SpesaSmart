@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>SpesaSmart – Test</title>
+<style>
+  body { margin: 0 auto; max-width: 760px; padding: 16px; background: #121212; color: #E6E6E6; font: 17px/1.5 system-ui, sans-serif; }
+  h1 { font-size: 1.4rem; }
+  h2 { font-size: 1.05rem; color: #A8ABAF; margin-top: 24px; }
+  #riepilogo { padding: 12px 16px; border-radius: 12px; background: #2A2A2A; font-weight: 600; }
+  ul { list-style: none; padding: 0; margin: 0; }
+  li { padding: 6px 0; border-bottom: 1px solid #333333; }
+  .ok::before { content: "✔ "; color: #7FD1A8; }
+  .ko::before { content: "✘ "; color: #F28B82; }
+  .ko { color: #F28B82; }
+  .dettaglio { display: block; color: #A8ABAF; font-size: .9rem; }
+</style>
+</head>
+<body>
+<h1>SpesaSmart – Test automatici</h1>
+<p>Logica di riacquisto (sezione 5), lettura dei numeri e dei testi (sezione 7-bis), backup e contrasto dei colori (sezione 2).</p>
+<p id="riepilogo" role="status">Esecuzione in corso…</p>
+<div id="risultati"></div>
+
+<script type="module">
+import * as L from './js/logica.js';
+
+const gruppi = [];
+let gruppo = null;
+function descrivi(nome) { gruppo = { nome, test: [] }; gruppi.push(gruppo); }
+function test(nome, fn) {
+  try { fn(); gruppo.test.push({ nome, ok: true }); }
+  catch (e) { gruppo.test.push({ nome, ok: false, errore: e.message }); }
+}
+function uguale(ottenuto, atteso, nota = '') {
+  const a = JSON.stringify(ottenuto), b = JSON.stringify(atteso);
+  if (!(Object.is(ottenuto, atteso) || a === b)) throw new Error(`${nota} atteso ${b}, ottenuto ${a}`);
+}
+function vero(cond, nota) { if (!cond) throw new Error(nota || 'condizione falsa'); }
+
+// Aiuto: crea acquisti da un elenco di date
+const acq = (...date) => date.map((data, i) => ({ id: 'a' + i, prodottoId: 'p', data, quantita: 1, unita: 'pz', prezzo: null, negozio: '' }));
+const prod = (extra = {}) => ({ id: 'p', nome: 'Latte', unitaPredefinita: 'pz', intervalloStimatoGiorni: null, daComprare: false, creatoIl: '2026-01-01T00:00:00.000Z', ...extra });
+
+// ---------------------------------------------------------------------------
+descrivi('Numeri (sezione 7-bis)');
+test('"2.3", "2,3" e "€ 2,30" valgono tutti 2,3', () => {
+  uguale(L.parsePrezzo('2.3').valore, 2.3);
+  uguale(L.parsePrezzo('2,3').valore, 2.3);
+  uguale(L.parsePrezzo('€ 2,30').valore, 2.3);
+  uguale(L.parsePrezzo(' 2,30 € ').valore, 2.3);
+});
+test('Migliaia: "1.234,50" e "1,234.50" → 1234,5', () => {
+  uguale(L.parseNumero('1.234,50'), 1234.5);
+  uguale(L.parseNumero('1,234.50'), 1234.5);
+  uguale(L.parseNumero('1.234.567,8'), 1234567.8);
+});
+test('Separatori incoerenti sono rifiutati', () => {
+  vero(Number.isNaN(L.parseNumero('1,2,3')), '1,2,3');
+  vero(Number.isNaN(L.parseNumero('1.2.3')), '1.2.3');
+  vero(Number.isNaN(L.parseNumero('12.34,5')), '12.34,5');
+});
+test('Prezzo: arrotondato a 2 decimali', () => {
+  uguale(L.parsePrezzo('2,345').valore, 2.35);
+  uguale(L.parsePrezzo('1.005').valore, 1.01);
+  uguale(L.parsePrezzo('0').valore, 0);
+});
+test('Prezzo vuoto = non inserito (null, non 0)', () => {
+  uguale(L.parsePrezzo(''), { ok: true, valore: null });
+  uguale(L.parsePrezzo('   '), { ok: true, valore: null });
+});
+test('Prezzo non valido: lettere, negativo → errore con messaggio', () => {
+  for (const t of ['abc', '-1', '2,3x', '€', '1e3']) {
+    const r = L.parsePrezzo(t);
+    if (t === '€') { uguale(r.valore, null, '€ da solo è vuoto'); continue; }
+    uguale(r.ok, false, `"${t}"`);
+    uguale(r.errore, 'Inserisci un prezzo valido, ad esempio 2,30');
+  }
+});
+test('Quantità: > 0, massimo 3 decimali, obbligatoria', () => {
+  uguale(L.parseQuantita('1,5').valore, 1.5);
+  uguale(L.parseQuantita('0.25').valore, 0.25);
+  uguale(L.parseQuantita('1,2345').valore, 1.235);
+  uguale(L.parseQuantita('0').ok, false, 'zero');
+  uguale(L.parseQuantita('0,0001').ok, false, 'arrotondata a zero');
+  uguale(L.parseQuantita('').ok, false, 'vuota');
+  uguale(L.parseQuantita('-2').ok, false, 'negativa');
+  uguale(L.parseQuantita('due').ok, false, 'lettere');
+});
+test('Intervallo stimato: intero ≥ 1 o vuoto', () => {
+  uguale(L.parseIntervallo('7').valore, 7);
+  uguale(L.parseIntervallo('').valore, null);
+  uguale(L.parseIntervallo('0').ok, false);
+  uguale(L.parseIntervallo('2,5').ok, false);
+});
+test('Formato italiano in visualizzazione', () => {
+  uguale(L.formatEuro(2.3), '2,30 €');
+  uguale(L.formatEuro(1.5), '1,50 €');
+  uguale(L.formatQuantita(1.5, 'kg'), '1,5 kg');
+  uguale(L.numeroPerCampo(1234.5), '1234,5');
+  uguale(L.parseNumero(L.numeroPerCampo(1234)), 1234, 'il valore nel campo si rilegge uguale');
+});
+
+// ---------------------------------------------------------------------------
+descrivi('Testi (sezione 7-bis)');
+test('Spazi ai lati tolti e spazi multipli ridotti', () => {
+  uguale(L.pulisciTesto('   latte    intero  '), 'latte intero');
+});
+test('Nome obbligatorio, massimo 60 caratteri', () => {
+  uguale(L.validaNome('  ').ok, false);
+  uguale(L.validaNome('a'.repeat(60)).ok, true);
+  uguale(L.validaNome('a'.repeat(61)).ok, false);
+});
+test('Negozio facoltativo, massimo 40 caratteri', () => {
+  uguale(L.validaNegozio('').valore, '');
+  uguale(L.validaNegozio(' Coop  Centro ').valore, 'Coop Centro');
+  uguale(L.validaNegozio('n'.repeat(41)).ok, false);
+});
+test('Duplicati senza distinguere maiuscole/minuscole', () => {
+  uguale(L.chiaveNome(' Latte '), L.chiaveNome('latte'));
+});
+
+// ---------------------------------------------------------------------------
+descrivi('Logica di riacquisto (sezione 5)');
+test('Intervalli 6, 8, 4 → stima 6 → 7 → 5,5 (mostrata come 6)', () => {
+  uguale(L.stimaDaIntervalli([6]), 6);
+  uguale(L.stimaDaIntervalli([6, 8]), 7);
+  uguale(L.stimaDaIntervalli([6, 8, 4]), 5.5);
+  const info = L.infoProdotto(prod(), acq('2026-11-01', '2026-11-07', '2026-11-15', '2026-11-19'), '2026-11-20');
+  uguale(info.stima, 5.5);
+  uguale(info.intervallo, 6);
+  uguale(info.dataPrevista, '2026-11-25');
+});
+test('2 acquisti: intervallo = giorni tra i due; data prevista corretta', () => {
+  const info = L.infoProdotto(prod(), acq('2026-12-01', '2026-12-08'), '2026-12-09');
+  uguale(info.intervallo, 7);
+  uguale(info.dataPrevista, '2026-12-15');
+});
+test('Stati con 2 acquisti: nessuno → 🟠 (3 giorni prima e il giorno stesso) → 🔴 (dopo)', () => {
+  const a = acq('2026-12-01', '2026-12-08');
+  const stato = (oggi) => L.infoProdotto(prod(), a, oggi).stato;
+  uguale(stato('2026-12-11'), null, '4 giorni prima');
+  uguale(L.infoProdotto(prod(), a, '2026-12-11').dettaglio, 'tra 4 giorni');
+  uguale(stato('2026-12-12'), 'daComprare', '3 giorni prima');
+  uguale(stato('2026-12-15'), 'daComprare', 'giorno stesso');
+  uguale(stato('2026-12-16'), 'ritardo', 'giorno dopo');
+  uguale(L.infoProdotto(prod(), a, '2026-12-18').dettaglio, 'da 3 giorni');
+});
+test('Due acquisti nello stesso giorno contano come una sola data', () => {
+  const info = L.infoProdotto(prod(), acq('2026-12-01', '2026-12-01'), '2026-12-02');
+  uguale(info.numeroDate, 1);
+  uguale(info.stima, null);
+  uguale(info.dettaglio, 'Storico insufficiente');
+  const info2 = L.infoProdotto(prod(), acq('2026-12-01', '2026-12-01', '2026-12-05'), '2026-12-05');
+  uguale(info2.intervallo, 4);
+});
+test('1 acquisto: usa l\'intervallo stimato se impostato, altrimenti nessuna stima', () => {
+  const conStima = L.infoProdotto(prod({ intervalloStimatoGiorni: 10 }), acq('2026-12-01'), '2026-12-05');
+  uguale(conStima.dataPrevista, '2026-12-11');
+  const senza = L.infoProdotto(prod(), acq('2026-12-01'), '2026-12-05');
+  uguale(senza.stato, null);
+  uguale(senza.dataPrevista, null);
+});
+test('0 acquisti: nessuna stima; con "Da comprare" è 🟠', () => {
+  uguale(L.infoProdotto(prod({ intervalloStimatoGiorni: 5 }), [], '2026-12-05').stato, null);
+  uguale(L.infoProdotto(prod(), [], '2026-12-05').dettaglio, 'Mai acquistato');
+  uguale(L.infoProdotto(prod({ daComprare: true }), [], '2026-12-05').stato, 'daComprare');
+});
+test('"Da comprare" rende 🟠 anche se la data prevista è lontana', () => {
+  uguale(L.infoProdotto(prod({ daComprare: true }), acq('2026-12-01', '2026-12-31'), '2026-12-31').stato, 'daComprare');
+});
+test('Sia "Da comprare" sia in ritardo: vince In ritardo', () => {
+  uguale(L.infoProdotto(prod({ daComprare: true }), acq('2026-12-01', '2026-12-03'), '2026-12-10').stato, 'ritardo');
+});
+test('Modificare lo storico ricalcola la stima (si parte sempre dagli acquisti)', () => {
+  const prima = L.infoProdotto(prod(), acq('2026-12-01', '2026-12-08'), '2026-12-09');
+  const dopo = L.infoProdotto(prod(), acq('2026-12-01', '2026-12-04'), '2026-12-09');
+  uguale(prima.intervallo, 7);
+  uguale(dopo.intervallo, 3);
+});
+test('Ordine per urgenza: prima i più in ritardo, poi i più vicini alla data prevista', () => {
+  const v = (nome, stato, giorni) => ({ prodotto: { nome }, info: { stato, giorni } });
+  const ordinati = L.ordinaPerUrgenza([
+    v('Pane', 'daComprare', 2), v('Olio', 'ritardo', -1), v('Sale', 'daComprare', null),
+    v('Riso', 'ritardo', -5), v('Uova', 'daComprare', 0),
+  ]).map((x) => x.prodotto.nome);
+  uguale(ordinati, ['Riso', 'Olio', 'Uova', 'Pane', 'Sale']);
+});
+test('Date: differenze e somme anche a cavallo dell\'ora legale e dell\'anno', () => {
+  uguale(L.giorniTra('2026-03-28', '2026-03-30'), 2);
+  uguale(L.aggiungiGiorni('2026-12-30', 3), '2027-01-02');
+  uguale(L.formatData('2026-12-05'), '05/12/2026');
+  uguale(L.dataValida('2026-02-30'), false);
+});
+
+// ---------------------------------------------------------------------------
+descrivi('Lista condivisa, prezzi e spese');
+test('Testo della lista: solo i nomi, nel formato indicato', () => {
+  uguale(L.testoLista(['Latte', 'Pasta', 'Detersivo'], '2026-12-05'),
+    '🛒 Lista della spesa – 05/12\n- Latte\n- Pasta\n- Detersivo');
+});
+test('Prezzo al kg e al litro (g→kg, ml→l)', () => {
+  uguale(L.formatPrezzoUnitario(L.prezzoUnitario({ prezzo: 2, quantita: 500, unita: 'g' })), '4,00 €/kg');
+  uguale(L.formatPrezzoUnitario(L.prezzoUnitario({ prezzo: 1.5, quantita: 750, unita: 'ml' })), '2,00 €/l');
+  uguale(L.formatPrezzoUnitario(L.prezzoUnitario({ prezzo: 3, quantita: 1.5, unita: 'kg' })), '2,00 €/kg');
+  uguale(L.prezzoUnitario({ prezzo: 3, quantita: 2, unita: 'pz' }), null);
+  uguale(L.prezzoUnitario({ prezzo: null, quantita: 2, unita: 'kg' }), null);
+});
+test('Spese raggruppate per giorno, negozi diversi nello stesso giorno, subtotali', () => {
+  const lista = [
+    { id: '1', prodottoId: 'a', data: '2026-12-05', quantita: 1, unita: 'pz', prezzo: 2.3, negozio: 'Coop' },
+    { id: '2', prodottoId: 'b', data: '2026-12-05', quantita: 1, unita: 'pz', prezzo: 1.2, negozio: 'Lidl' },
+    { id: '3', prodottoId: 'c', data: '2026-12-05', quantita: 1, unita: 'pz', prezzo: 0.5, negozio: 'coop' },
+    { id: '4', prodottoId: 'a', data: '2026-12-01', quantita: 1, unita: 'pz', prezzo: null, negozio: '' },
+  ];
+  const giorni = L.raggruppaPerGiorno(lista);
+  uguale(giorni.map((g) => g.data), ['2026-12-05', '2026-12-01']);
+  uguale(giorni[0].totale, 4);
+  uguale(giorni[0].negozi, ['Coop', 'Lidl']);
+  uguale(giorni[1].totale, null, 'nessun prezzo inserito');
+  uguale(L.subtotaliPerNegozio(giorni[0].acquisti).map((s) => [s.negozio, s.totale]), [['Coop', 2.8], ['Lidl', 1.2]]);
+});
+
+// ---------------------------------------------------------------------------
+descrivi('Backup');
+const backupValido = () => ({
+  app: 'SpesaSmart', formatVersion: 1, exportedAt: '2026-12-05T15:00:00.000Z',
+  data: {
+    prodotti: [prod({ nome: '  Latte  intero ' })],
+    acquisti: [{ id: 'a1', prodottoId: 'p', data: '2026-12-01', quantita: '1,5', unita: 'l', prezzo: '€ 2,30', negozio: ' Coop ' }],
+  },
+});
+test('Backup valido: dati ripuliti con le stesse regole', () => {
+  const r = L.validaBackup(backupValido());
+  uguale(r.ok, true);
+  uguale(r.prodotti[0].nome, 'Latte intero');
+  uguale(r.acquisti[0].quantita, 1.5);
+  uguale(r.acquisti[0].prezzo, 2.3);
+  uguale(r.acquisti[0].negozio, 'Coop');
+});
+test('Esporta e reimporta: dati identici', () => {
+  const r = L.validaBackup(backupValido());
+  const copia = JSON.parse(JSON.stringify(L.creaBackup(r.prodotti, r.acquisti)));
+  const r2 = L.validaBackup(copia);
+  uguale(r2.prodotti, r.prodotti);
+  uguale(r2.acquisti, r.acquisti);
+});
+test('File non di SpesaSmart o con valori non validi: rifiutato', () => {
+  uguale(L.validaBackup({ ciao: 1 }).ok, false);
+  uguale(L.validaBackup(null).ok, false);
+  const b1 = backupValido(); b1.data.acquisti[0].prezzo = 'tanti'; uguale(L.validaBackup(b1).ok, false, 'prezzo');
+  const b2 = backupValido(); b2.data.acquisti[0].quantita = 0; uguale(L.validaBackup(b2).ok, false, 'quantità');
+  const b3 = backupValido(); b3.data.prodotti.push(prod({ id: 'q', nome: 'LATTE INTERO' })); uguale(L.validaBackup(b3).ok, false, 'duplicato');
+  const b4 = backupValido(); b4.data.acquisti[0].prodottoId = 'x'; uguale(L.validaBackup(b4).ok, false, 'prodotto inesistente');
+  const b5 = backupValido(); b5.formatVersion = 99; uguale(L.validaBackup(b5).ok, false, 'versione futura');
+  const b6 = backupValido(); b6.data.acquisti[0].data = '05/12/2026'; uguale(L.validaBackup(b6).ok, false, 'data');
+});
+
+// ---------------------------------------------------------------------------
+descrivi('Contrasto dei colori (sezione 2, minimo 4.5:1)');
+function luminanza(hex) {
+  const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
+    .map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+}
+function contrasto(a, b) {
+  const [l1, l2] = [luminanza(a), luminanza(b)].sort((x, y) => y - x);
+  return (l1 + 0.05) / (l2 + 0.05);
+}
+const sfondi = { pagina: '#121212', superfici: '#1E1E1E', rialzate: '#2A2A2A' };
+const testi = { 'testo principale': '#E6E6E6', 'testo secondario': '#A8ABAF', 'verde (link, attivi)': '#7FD1A8', 'rosso (errori, Elimina)': '#F28B82' };
+for (const [nt, ct] of Object.entries(testi)) {
+  for (const [ns, cs] of Object.entries(sfondi)) {
+    test(`${nt} ${ct} su ${ns} ${cs}`, () => {
+      const r = contrasto(ct, cs);
+      vero(r >= 4.5, `contrasto ${r.toFixed(2)}:1`);
+    });
+  }
+}
+test('Testo #121212 sul verde salvia #7FD1A8', () => { const r = contrasto('#121212', '#7FD1A8'); vero(r >= 4.5, r.toFixed(2)); });
+
+// ---------------------------------------------------------------------------
+const box = document.getElementById('risultati');
+let totale = 0, superati = 0;
+for (const g of gruppi) {
+  const ul = document.createElement('ul');
+  for (const t of g.test) {
+    totale++; if (t.ok) superati++;
+    const li = document.createElement('li');
+    li.className = t.ok ? 'ok' : 'ko';
+    li.textContent = t.nome;
+    if (!t.ok) { const s = document.createElement('span'); s.className = 'dettaglio'; s.textContent = t.errore; li.append(s); }
+    ul.append(li);
+  }
+  const h = document.createElement('h2'); h.textContent = g.nome;
+  box.append(h, ul);
+}
+const riepilogo = document.getElementById('riepilogo');
+riepilogo.textContent = `${superati} test superati su ${totale}` + (superati === totale ? ' – tutto OK' : ' – ATTENZIONE: ci sono errori');
+riepilogo.style.color = superati === totale ? '#7FD1A8' : '#F28B82';
+window.risultatiTest = { totale, superati, falliti: gruppi.flatMap((g) => g.test.filter((t) => !t.ok)) };
+document.title = `${superati}/${totale} – SpesaSmart Test`;
+</script>
+</body>
+</html>
