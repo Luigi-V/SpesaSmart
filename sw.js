@@ -3,7 +3,7 @@
 // il browser vedrà un sw.js diverso, installerà la nuova versione e l'app
 // mostrerà il banner "Nuova versione disponibile".
 
-const CACHE = 'spesasmart-v1';
+const CACHE = 'spesasmart-v2';
 
 // Percorsi relativi: l'app è servita da un sottopercorso (https://<utente>.github.io/<repo>/).
 const FILE = [
@@ -18,6 +18,7 @@ const FILE = [
   'js/lista.js',
   'js/storico.js',
   'js/impostazioni.js',
+  'js/demo.js',
   'icons/icon.svg',
   'icons/icon-192.png',
   'icons/icon-512.png',

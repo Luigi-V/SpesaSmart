@@ -40,14 +40,36 @@ export function renderStorico() {
   if (!giorni.length) {
     figli.push(el('p', { class: 'vuoto', text: 'Nessuna spesa registrata. Gli acquisti compaiono qui quando spunti i prodotti durante la spesa.' }));
   } else {
-    figli.push(el('ul', { class: 'elenco' }, giorni.map((g) => el('li', {},
-      el('button', { type: 'button', class: 'riga-spesa', onclick: () => apriDettaglioSpesa(g.data) },
+    // Per ogni giorno: intestazione (tocca per subtotali per negozio e negozio a più acquisti)
+    // e sotto tutti i prodotti acquistati, ognuno con il pulsante Modifica a destra.
+    const nomeDi = (id) => prodottoPerId(id)?.nome ?? '';
+    for (const g of giorni) {
+      const acquisti = [...g.acquisti].sort((x, y) => confrontaNomi(nomeDi(x.prodottoId), nomeDi(y.prodottoId)));
+      figli.push(el('section', { class: 'giorno' },
+        el('button', {
+          type: 'button', class: 'intestazione-giorno',
+          'aria-label': `${titoloGiorno(g.data)}: dettagli della spesa`,
+          onclick: () => apriDettaglioSpesa(g.data),
+        },
         el('span', { class: 'riga-testi' },
           el('span', { class: 'nome', text: titoloGiorno(g.data) }),
           el('span', { class: 'secondario', text: [g.negozi.join(', '), testoProdotti(g.numeroProdotti)].filter(Boolean).join(' · ') })),
         g.totale === null
           ? el('span', { class: 'totale secondario', text: 'senza prezzi' })
-          : el('span', { class: 'totale', text: formatEuro(g.totale) }))))));
+          : el('span', { class: 'totale', text: formatEuro(g.totale) }),
+        icona('freccia')),
+        el('ul', { class: 'elenco' }, acquisti.map((a) => {
+          const nome = nomeDi(a.prodottoId);
+          return el('li', { class: 'riga' },
+            el('div', { class: 'riga-testi riga-centro riga-rientrata' },
+              el('button', { type: 'button', class: 'link-prodotto', text: nome, onclick: () => apriDettaglioProdotto(a.prodottoId) }),
+              el('span', { class: 'secondario', text: riepilogoAcquisto(a) })),
+            el('button', {
+              type: 'button', class: 'pulsante-icona', 'aria-label': `Modifica acquisto di ${nome}`,
+              onclick: () => apriModificaAcquisto(a.id),
+            }, icona('matita')));
+        }))));
+    }
   }
   sezione.replaceChildren(...figli);
 }

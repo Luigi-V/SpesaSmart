@@ -26,6 +26,7 @@
 
 <script type="module">
 import * as L from './js/logica.js';
+import { creaDatiDemo } from './js/demo.js';
 
 const gruppi = [];
 let gruppo = null;
@@ -256,6 +257,16 @@ test('File non di SpesaSmart o con valori non validi: rifiutato', () => {
   const b4 = backupValido(); b4.data.acquisti[0].prodottoId = 'x'; uguale(L.validaBackup(b4).ok, false, 'prodotto inesistente');
   const b5 = backupValido(); b5.formatVersion = 99; uguale(L.validaBackup(b5).ok, false, 'versione futura');
   const b6 = backupValido(); b6.data.acquisti[0].data = '05/12/2026'; uguale(L.validaBackup(b6).ok, false, 'data');
+});
+
+test('Dati demo: backup valido con prodotti in ritardo, da comprare e senza stato', () => {
+  const oggi = '2026-12-05';
+  const r = L.validaBackup(creaDatiDemo(oggi));
+  vero(r.ok, r.errore);
+  const stati = r.prodotti.map((p) => L.infoProdotto(p, r.acquisti.filter((a) => a.prodottoId === p.id), oggi).stato);
+  vero(stati.includes('ritardo'), 'manca un prodotto in ritardo');
+  vero(stati.includes('daComprare'), 'manca un prodotto da comprare');
+  vero(stati.includes(null), 'manca un prodotto senza stato');
 });
 
 // ---------------------------------------------------------------------------

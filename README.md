@@ -22,7 +22,8 @@ js/logica.js            intervalli, date previste, stati, lettura dei numeri, ba
 js/ui.js                strumenti comuni dell'interfaccia
 js/lista.js             sezione Lista (fasi "Prepara" e "In spesa")
 js/storico.js           sezione Storico e dettaglio prodotto
-js/impostazioni.js      sezione Impostazioni (backup)
+js/impostazioni.js      sezione Impostazioni (backup, dati demo)
+js/demo.js              dati di esempio per provare l'app
 icons/                  icone PNG 192, 512, maskable 512 e SVG
 test.html               test automatici da aprire nel browser
 ```
@@ -126,14 +127,15 @@ Durante lo sviluppo ricorda che il service worker serve i file dalla cache: per 
 
 Apri `test.html` dallo stesso indirizzo dell'app, ad esempio `http://localhost:8765/test.html` oppure `https://<tuo-utente>.github.io/spesasmart/test.html`.
 
-La pagina esegue i test sulla logica di riacquisto (intervalli, media mobile, date previste, stati 🟠/🔴, ordinamento), sulla lettura di prezzi e quantità (`2.3`, `2,3`, `€ 2,30`, migliaia, valori non validi), sulla pulizia dei testi, sulla validazione dei backup e sul contrasto dei colori. In cima mostra il riepilogo, ad esempio *"43 test superati su 43 – tutto OK"*.
+La pagina esegue i test sulla logica di riacquisto (intervalli, media mobile, date previste, stati 🟠/🔴, ordinamento), sulla lettura di prezzi e quantità (`2.3`, `2,3`, `€ 2,30`, migliaia, valori non validi), sulla pulizia dei testi, sulla validazione dei backup e sul contrasto dei colori. In cima mostra il riepilogo, ad esempio *"44 test superati su 44 – tutto OK"*.
 
 ---
 
 ## 6. Come si usa, in breve
 
-- **Lista → Prepara.** In alto i prodotti 🔴 *In ritardo* (già selezionati) e 🟠 *Da comprare*. In fondo, *Altri prodotti*. Scegli cosa comprare, usa **Condividi lista** per mandarla su WhatsApp, poi **Vai a fare la spesa**.
-- **Lista → In spesa.** Spunta ciò che metti nel carrello: l'acquisto viene registrato subito con la data di oggi e con quantità, unità e prezzo dell'ultima volta. Per 3 secondi puoi toccare **Annulla**. Tocca un prodotto spuntato per correggere quantità, prezzo o negozio. Alla fine premi **Fine spesa**.
-- **Storico.** Le spese per giorno, con il totale. Dentro ogni giorno puoi modificare o cancellare gli acquisti, vedere il subtotale per negozio e assegnare il negozio a più acquisti insieme.
+- **Prova veloce.** In **Impostazioni → Carica dati demo** trovi prodotti e acquisti di esempio (sostituiscono i dati attuali).
+- **Lista → Prepara.** Scrivi un prodotto in *Aggiungi prodotto*: viene aggiunto subito alla lista (unità predefinita *pz*, modificabile nel dettaglio del prodotto). In alto i prodotti 🔴 *In ritardo* (già selezionati) e 🟠 *Da comprare*, in fondo *Altri prodotti*. Scegli cosa comprare e premi **Genera lista della spesa**.
+- **Lista → In spesa.** Spunta ciò che metti nel carrello: l'acquisto viene registrato subito con la data di oggi e con quantità, unità e prezzo dell'ultima volta. Per 3 secondi puoi toccare **Annulla**. Togliendo la spunta a un prodotto nel carrello, torna tra quelli *Da prendere*. Con la matita a destra correggi quantità, prezzo o negozio. **Condividi lista** manda come testo semplice (es. su WhatsApp) i prodotti ancora da prendere. Alla fine premi **Fine spesa**.
+- **Storico.** Gli acquisti riga per riga, raggruppati per data. La matita a destra di ogni riga apre *Modifica acquisto*; il nome apre il dettaglio del prodotto. Toccando l'intestazione di un giorno vedi il subtotale per negozio e puoi assegnare il negozio a più acquisti insieme.
 - **Dettaglio prodotto** (freccia › nella Lista, o il nome nello Storico): intervallo calcolato, data prevista, tasto **Da comprare**, rinomina, unisci, elimina.
-- **Impostazioni.** Esporta e importa il backup, cancella tutti i dati, versione dell'app.
+- **Impostazioni.** Esporta e importa il backup, carica i dati demo, cancella tutti i dati, versione dell'app.

@@ -9,8 +9,8 @@ import {
   validaNome, formatQuantita, formatEuro, riepilogoAcquisto,
 } from './logica.js';
 import {
-  el, icona, lineaStato, mostraMessaggio, nascondiMessaggio, apriDialogo, pulsantiDialogo,
-  campo, conSuggerimenti, selectUnita, segnalaErrore, mantieniFuoco,
+  el, icona, lineaStato, mostraMessaggio, nascondiMessaggio,
+  campo, conSuggerimenti, segnalaErrore, mantieniFuoco,
 } from './ui.js';
 import { apriDettaglioProdotto, apriModificaAcquisto } from './storico.js';
 import { esportaBackup } from './impostazioni.js';
@@ -18,6 +18,7 @@ import { esportaBackup } from './impostazioni.js';
 let titolo, boxAvvisi, boxCorpo, boxAzioni, campoAggiungi;
 let urgentiCorrenti = [];
 let ordineVisualizzato = [];
+let daPrendereCorrenti = [];
 let spuntaInCorso = false;
 // Avvisi chiusi: restano chiusi solo fino alla prossima apertura dell'app.
 const avvisiChiusi = { backup: false, ritardo: false };
@@ -172,10 +173,7 @@ function creaCampoAggiungi() {
     if (!v.ok) { c.mostraErrore(v.errore); return; }
     c.mostraErrore('');
     let p = prodottoPerNome(v.valore);
-    if (!p) {
-      p = await chiediNuovoProdotto(v.valore);
-      if (!p) return;
-    }
+    if (!p) p = await creaProdotto(v.valore);
     input.value = '';
     const s = spesa();
     if (s.fase === 'inSpesa' && s.spuntati.some((x) => x.prodottoId === p.id)) {
@@ -195,37 +193,18 @@ function creaCampoAggiungi() {
   }, c.wrapper);
 }
 
-/** Crea un nuovo prodotto chiedendo l'unità (predefinita pz). Risolve il prodotto o null. */
-function chiediNuovoProdotto(nome) {
-  return new Promise((resolve) => {
-    let creato = null;
-    apriDialogo('finestra', (dlg, c) => {
-      const select = selectUnita('pz');
-      const f = campo({ etichetta: 'Unità di solito usata', input: select });
-      dlg.append(el('form', {
-        onsubmit: async (e) => {
-          e.preventDefault();
-          const p = {
-            id: nuovoId(),
-            nome,
-            unitaPredefinita: select.value,
-            intervalloStimatoGiorni: null,
-            daComprare: false,
-            creatoIl: new Date().toISOString(),
-          };
-          try {
-            await salvaProdotto(p);
-            creato = p;
-          } catch (errore) { segnalaErrore(errore); }
-          c.chiudi();
-        },
-      },
-      el('h2', { text: 'Nuovo prodotto' }),
-      el('p', { text: `«${nome}» non è ancora tra i tuoi prodotti. Verrà creato e aggiunto alla lista.` }),
-      f.wrapper,
-      pulsantiDialogo(c, 'Crea prodotto')));
-    }, { onChiusa: () => resolve(creato) });
-  });
+/** Crea subito un nuovo prodotto con unità predefinita pz (modificabile nel dettaglio). */
+async function creaProdotto(nome) {
+  const p = {
+    id: nuovoId(),
+    nome,
+    unitaPredefinita: 'pz',
+    intervalloStimatoGiorni: null,
+    daComprare: false,
+    creatoIl: new Date().toISOString(),
+  };
+  await salvaProdotto(p);
+  return p;
 }
 
 // ---------------------------------------------------------------------------
@@ -252,8 +231,7 @@ function renderPrepara(s, urgenti, altri) {
         text: tuttiSelezionati ? 'Deseleziona tutti' : 'Seleziona tutti',
         disabled: idUrgenti.length === 0,
         onclick: () => selezionaTutti(!tuttiSelezionati),
-      }),
-      el('button', { type: 'button', id: 'condividi', class: 'pulsante', text: 'Condividi lista', onclick: () => condividi().catch(segnalaErrore) })),
+      })),
     el('h2', { text: 'Da comprare' }),
     urgenti.length
       ? el('ul', { class: 'elenco' }, urgenti.map((v) => rigaPrepara(v, s)))
@@ -268,8 +246,8 @@ function renderPrepara(s, urgenti, altri) {
   boxAzioni.hidden = false;
   boxAzioni.replaceChildren(el('button', {
     type: 'button', class: 'pulsante primario largo',
-    text: n ? `Vai a fare la spesa (${n})` : 'Vai a fare la spesa',
-    onclick: vaiAFareLaSpesa,
+    text: n ? `Genera lista della spesa (${n})` : 'Genera lista della spesa',
+    onclick: generaListaDellaSpesa,
   }));
 }
 
@@ -311,10 +289,10 @@ function selezionaTutti(seleziona) {
   renderLista();
 }
 
+/** Condivide come testo semplice i prodotti ancora da prendere. */
 async function condividi() {
-  const s = spesa();
-  const nomi = ordineVisualizzato.filter((v) => s.selezionati.includes(v.prodotto.id)).map((v) => v.prodotto.nome);
-  if (!nomi.length) { mostraMessaggio('Seleziona almeno un prodotto da condividere'); return; }
+  const nomi = daPrendereCorrenti.map((p) => p.nome);
+  if (!nomi.length) { mostraMessaggio('Non ci sono prodotti da prendere da condividere'); return; }
   const testo = testoLista(nomi, oggiISO());
   if (navigator.share) {
     try {
@@ -332,7 +310,7 @@ async function condividi() {
   }
 }
 
-function vaiAFareLaSpesa() {
+function generaListaDellaSpesa() {
   const s = spesa();
   s.fase = 'inSpesa';
   s.spuntati = [];
@@ -356,6 +334,7 @@ function renderInSpesa(s) {
     .map((x) => ({ x, p: prodottoPerId(x.prodottoId), a: acquistoPerId(x.acquistoId) }))
     .filter((r) => r.p && r.a);
   const totale = daPrendere.length + nelCarrello.length;
+  daPrendereCorrenti = daPrendere;
 
   const figli = [el('p', { class: 'riepilogo', text: `${nelCarrello.length} di ${totale} nel carrello` })];
   if (!totale) figli.push(el('p', { class: 'vuoto', text: 'La lista è vuota. Aggiungi un prodotto con il campo qui sopra.' }));
@@ -368,7 +347,9 @@ function renderInSpesa(s) {
   boxCorpo.replaceChildren(...figli);
 
   boxAzioni.hidden = false;
-  boxAzioni.replaceChildren(el('button', { type: 'button', class: 'pulsante primario largo', text: 'Fine spesa', onclick: fineSpesa }));
+  boxAzioni.replaceChildren(el('div', { class: 'azioni-affiancate' },
+    el('button', { type: 'button', id: 'condividi', class: 'pulsante', text: 'Condividi lista', onclick: () => condividi().catch(segnalaErrore) }),
+    el('button', { type: 'button', class: 'pulsante primario', text: 'Fine spesa', onclick: fineSpesa })));
 }
 
 /** Valori che verranno registrati spuntando il prodotto. */
@@ -393,21 +374,25 @@ function rigaDaPrendere(p) {
         el('span', { class: 'secondario', text: anteprima }))));
 }
 
+/** Riga nel carrello: togliendo la spunta il prodotto torna tra quelli da prendere; la matita apre la modifica. */
 function rigaNelCarrello({ x, p, a }) {
+  const id = `carrello-${a.id}`;
   return el('li', { class: 'riga spuntato' },
+    el('label', { class: 'riga-principale', for: id },
+      el('input', {
+        type: 'checkbox', id, checked: true,
+        onchange: (e) => { e.target.disabled = true; annullaSpunta(x.acquistoId).catch(segnalaErrore); },
+      }),
+      el('span', { class: 'riga-testi' },
+        el('span', { class: 'nome', text: p.nome }),
+        el('span', { class: 'secondario', text: riepilogoAcquisto(a) }))),
     el('button', {
-      type: 'button', class: 'riga-principale riga-pulsante',
-      'aria-label': `${p.nome}, nel carrello: ${riepilogoAcquisto(a)}. Tocca per modificare`,
+      type: 'button', class: 'pulsante-icona', 'aria-label': `Modifica acquisto di ${p.nome}`,
       onclick: () => apriModificaAcquisto(a.id, {
         conData: false,
         extra: { testo: 'Togli dal carrello', azione: () => annullaSpunta(x.acquistoId) },
       }),
-    },
-    el('span', { class: 'spunta' }, icona('spunta')),
-    el('span', { class: 'riga-testi' },
-      el('span', { class: 'nome', text: p.nome }),
-      el('span', { class: 'secondario', text: riepilogoAcquisto(a) })),
-    icona('matita')));
+    }, icona('matita')));
 }
 
 /** Spuntare = registrare subito l'acquisto con data di oggi e valori precompilati. */

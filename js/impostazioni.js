@@ -3,6 +3,7 @@
 import { dati, salvaImpostazione, sostituisciTutto, cancellaTutto } from './db.js';
 import { creaBackup, validaBackup, oggiISO, formatDataOra } from './logica.js';
 import { el, conferma, avviso, mostraMessaggio, segnalaErrore } from './ui.js';
+import { creaDatiDemo } from './demo.js';
 
 let sezione;
 let versione = '';
@@ -31,6 +32,8 @@ export function renderImpostazioni() {
     el('section', { class: 'scheda' },
       el('h2', { text: 'Dati' }),
       el('p', { class: 'aiuto', text: 'I dati sono salvati solo su questo dispositivo. Ogni dispositivo ha i propri dati.' }),
+      el('button', { type: 'button', class: 'pulsante largo', text: 'Carica dati demo', onclick: () => caricaDemo().catch(segnalaErrore) }),
+      el('p', { class: 'aiuto', text: "Carica prodotti e acquisti di esempio per provare l'app. Sostituisce i dati attuali." }),
       el('button', { type: 'button', class: 'pulsante pericolo largo', text: 'Cancella tutti i dati', onclick: () => cancellaDati().catch(segnalaErrore) })),
     el('section', { class: 'scheda' },
       el('h2', { text: 'Informazioni' }),
@@ -77,6 +80,19 @@ async function importaBackup(input) {
   if (!ok) return;
   await sostituisciTutto(risultato.prodotti, risultato.acquisti);
   mostraMessaggio('Backup importato');
+}
+
+async function caricaDemo() {
+  // Passa dalla stessa validazione dei backup importati.
+  const risultato = validaBackup(creaDatiDemo(oggiISO()));
+  if (!risultato.ok) { await avviso('Dati demo non validi', risultato.errore); return; }
+  const ok = await conferma(
+    `Verranno caricati ${risultato.prodotti.length} prodotti e ${risultato.acquisti.length} acquisti di esempio. ` +
+    'Tutti i dati attuali verranno sostituiti.',
+    { titolo: 'Carica dati demo', ok: 'Carica i dati demo', pericolo: true });
+  if (!ok) return;
+  await sostituisciTutto(risultato.prodotti, risultato.acquisti);
+  mostraMessaggio('Dati demo caricati');
 }
 
 async function cancellaDati() {

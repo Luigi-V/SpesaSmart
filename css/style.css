@@ -465,3 +465,26 @@ dialog.pagina {
 .pagina-titolo { margin: 0; color: var(--testo); font-size: 1.15rem; overflow-wrap: anywhere; }
 .pagina-corpo { padding: 16px 16px calc(32px + env(safe-area-inset-bottom)); }
 .pagina-corpo > h3 { margin-top: 20px; }
+
+/* Due pulsanti affiancati nella barra in basso (In spesa) */
+.azioni-affiancate { display: flex; gap: 8px; }
+.azioni-affiancate .pulsante { flex: 1; }
+
+/* Storico: un blocco per giorno con i prodotti sotto */
+.giorno { margin-bottom: 20px; }
+.intestazione-giorno {
+  width: 100%;
+  min-height: 56px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 8px;
+  padding: 8px 4px 8px 14px;
+  border: 0;
+  border-radius: var(--raggio);
+  background: var(--rialzata);
+  color: var(--testo);
+  text-align: left;
+}
+.intestazione-giorno > .icona { color: var(--testo-2); }
+.riga-rientrata { padding-left: 14px; }
