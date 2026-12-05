@@ -7,7 +7,7 @@ import { initImpostazioni, renderImpostazioni } from './impostazioni.js';
 import { segnalaErrore } from './ui.js';
 
 // Da aumentare a ogni pubblicazione, insieme a CACHE in sw.js.
-const VERSIONE_APP = '1.1.0';
+const VERSIONE_APP = '1.2.0';
 
 const viste = {
   lista: { id: 'vista-lista', render: () => renderLista() },

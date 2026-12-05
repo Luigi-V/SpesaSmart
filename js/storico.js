@@ -125,11 +125,11 @@ export function apriDettaglioSpesa(data) {
       figli.push(selezionati.size
         ? el('div', { class: 'strumenti' },
           el('button', {
-            type: 'button', class: 'pulsante primario', text: `Assegna negozio (${selezionati.size})`,
-            onclick: () => apriAssegnaNegozio([...selezionati], () => selezionati.clear()),
+            type: 'button', class: 'pulsante primario', text: `Modifica selezionati (${selezionati.size})`,
+            onclick: () => apriModificaSelezionati([...selezionati], () => selezionati.clear()),
           }),
           el('button', { type: 'button', class: 'pulsante', text: 'Annulla selezione', onclick: () => { selezionati.clear(); ridisegna(); } }))
-        : el('p', { class: 'aiuto', text: 'Seleziona più acquisti per assegnare il negozio a tutti insieme.' }));
+        : el('p', { class: 'aiuto', text: 'Seleziona più acquisti per cambiare negozio o data a tutti insieme.' }));
       figli.push(el('ul', { class: 'elenco' }, lista.map(riga)));
       mantieniFuoco(() => corpo.replaceChildren(...figli));
     };
@@ -139,27 +139,63 @@ export function apriDettaglioSpesa(data) {
   });
 }
 
-function apriAssegnaNegozio(ids, onFatto) {
+/** Modifica insieme negozio e data degli acquisti selezionati. */
+function apriModificaSelezionati(ids, onFatto) {
+  const acquisti = ids.map(acquistoPerId).filter(Boolean);
+  if (!acquisti.length) return;
+  const negozi = new Set(acquisti.map((a) => chiaveNome(a.negozio)));
+  const date = new Set(acquisti.map((a) => a.data));
+  const negozioComune = negozi.size === 1 ? acquisti[0].negozio || '' : '';
+  const dataComune = date.size === 1 ? acquisti[0].data : '';
+
   apriDialogo('finestra', (dlg, c) => {
-    const input = el('input', { type: 'text', maxlength: '40', placeholder: 'Es. Coop', autocapitalize: 'words' });
-    const sugg = conSuggerimenti(input, { fonte: negoziUsati });
-    const f = campo({ etichetta: 'Negozio', input, controllo: sugg.wrapper, aiuto: 'Lascia vuoto per togliere il negozio.' });
+    const iNegozio = el('input', {
+      type: 'text', maxlength: '40', autocapitalize: 'words', value: negozioComune,
+      placeholder: negozi.size > 1 ? 'Negozi diversi: lascia vuoto per non cambiarli' : 'Es. Coop',
+    });
+    let negozioToccato = false;
+    iNegozio.addEventListener('input', () => { negozioToccato = true; });
+    const sugg = conSuggerimenti(iNegozio, { fonte: negoziUsati });
+    const fNegozio = campo({
+      etichetta: 'Negozio', input: iNegozio, controllo: sugg.wrapper,
+      aiuto: 'Svuota il campo per togliere il negozio.',
+    });
+    const iData = el('input', { type: 'date', value: dataComune });
+    const fData = campo({
+      etichetta: 'Data', input: iData,
+      aiuto: date.size > 1 ? 'Date diverse: lascia vuoto per non cambiarle.' : 'Cambiando la data, gli acquisti passano a quel giorno.',
+    });
+
     dlg.append(el('form', {
+      novalidate: true,
       onsubmit: (e) => {
         e.preventDefault();
-        const v = validaNegozio(input.value);
-        if (!v.ok) { f.mostraErrore(v.errore); input.focus(); return; }
-        const nuovi = ids.map(acquistoPerId).filter(Boolean).map((a) => ({ ...a, negozio: negozioCanonico(v.valore) }));
+        const n = validaNegozio(iNegozio.value);
+        const cambiaNegozio = negozioToccato || iNegozio.value !== negozioComune;
+        const cambiaData = iData.value !== '' && iData.value !== dataComune;
+        const dataOk = iData.value === '' ? date.size > 1 : dataValida(iData.value);
+        fNegozio.mostraErrore(n.ok ? '' : n.errore);
+        fData.mostraErrore(dataOk ? '' : 'Inserisci una data valida');
+        if (!n.ok) { iNegozio.focus(); return; }
+        if (!dataOk) { iData.focus(); return; }
+        const negozio = negozioCanonico(n.valore);
+        const nuovi = acquisti.map((a) => ({
+          ...a,
+          negozio: cambiaNegozio ? negozio : a.negozio,
+          data: cambiaData ? iData.value : a.data,
+        }));
         c.chiudi(async () => {
+          if (!cambiaNegozio && !cambiaData) return;
           onFatto();
           await salvaAcquisti(nuovi);
-          mostraMessaggio(v.valore ? `Negozio «${negozioCanonico(v.valore)}» assegnato` : 'Negozio tolto');
+          mostraMessaggio(nuovi.length === 1 ? 'Acquisto aggiornato' : `${nuovi.length} acquisti aggiornati`);
         });
       },
     },
-    el('h2', { text: ids.length === 1 ? 'Assegna negozio a 1 acquisto' : `Assegna negozio a ${ids.length} acquisti` }),
-    f.wrapper,
-    pulsantiDialogo(c, 'Assegna')));
+    el('h2', { text: acquisti.length === 1 ? 'Modifica 1 acquisto' : `Modifica ${acquisti.length} acquisti` }),
+    fNegozio.wrapper,
+    fData.wrapper,
+    pulsantiDialogo(c, 'Salva')));
   });
 }
 

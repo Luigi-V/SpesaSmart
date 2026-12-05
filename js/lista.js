@@ -20,6 +20,7 @@ let urgentiCorrenti = [];
 let ordineVisualizzato = [];
 let daPrendereCorrenti = [];
 let spuntaInCorso = false;
+let operazioneMultipla = false;
 // Avvisi chiusi: restano chiusi solo fino alla prossima apertura dell'app.
 const avvisiChiusi = { backup: false, ritardo: false };
 
@@ -338,6 +339,17 @@ function renderInSpesa(s) {
 
   const figli = [el('p', { class: 'riepilogo', text: `${nelCarrello.length} di ${totale} nel carrello` })];
   if (!totale) figli.push(el('p', { class: 'vuoto', text: 'La lista è vuota. Aggiungi un prodotto con il campo qui sopra.' }));
+  if (totale) {
+    // Seleziona tutti = mette nel carrello tutti i prodotti da prendere;
+    // quando sono già tutti nel carrello diventa Deseleziona tutti.
+    const tuttiPresi = daPrendere.length === 0;
+    figli.push(el('div', { class: 'strumenti' }, el('button', {
+      type: 'button', id: 'seleziona-tutti-spesa', class: 'pulsante',
+      text: tuttiPresi ? 'Deseleziona tutti' : 'Seleziona tutti',
+      disabled: operazioneMultipla,
+      onclick: () => (tuttiPresi ? togliTuttiDalCarrello() : prendiTutti()).catch(segnalaErrore),
+    })));
+  }
   if (daPrendere.length) {
     figli.push(el('h2', { text: 'Da prendere' }), el('ul', { class: 'elenco' }, daPrendere.map(rigaDaPrendere)));
   }
@@ -418,11 +430,6 @@ async function spunta(prodottoId) {
     if (p.daComprare) await salvaProdotto({ ...p, daComprare: false });
     await salvaSpesa();
     renderLista();
-    mostraMessaggio(`${p.nome} nel carrello`, {
-      azione: 'Annulla',
-      durata: 3000,
-      onAzione: () => annullaSpunta(acquisto.id).catch(segnalaErrore),
-    });
   } finally {
     spuntaInCorso = false;
   }
@@ -441,6 +448,30 @@ async function annullaSpunta(acquistoId) {
     if (p && !p.daComprare) await salvaProdotto({ ...p, daComprare: true });
   }
   renderLista();
+}
+
+/** Mette nel carrello (registra) tutti i prodotti ancora da prendere. */
+async function prendiTutti() {
+  if (operazioneMultipla) return;
+  operazioneMultipla = true;
+  try {
+    for (const p of [...daPrendereCorrenti]) await spunta(p.id);
+  } finally {
+    operazioneMultipla = false;
+    renderLista();
+  }
+}
+
+/** Toglie tutti i prodotti dal carrello: tornano tra quelli da prendere. */
+async function togliTuttiDalCarrello() {
+  if (operazioneMultipla) return;
+  operazioneMultipla = true;
+  try {
+    for (const x of [...spesa().spuntati]) await annullaSpunta(x.acquistoId);
+  } finally {
+    operazioneMultipla = false;
+    renderLista();
+  }
 }
 
 function fineSpesa() {
